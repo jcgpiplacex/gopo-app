@@ -10,7 +10,7 @@ export function useCotizaciones() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('cotizaciones')
-        .select('*')
+        .select('*, cotizacion_items(*)')
         .order('fecha', { ascending: false })
 
       if (error) throw error
@@ -25,7 +25,7 @@ export function useCotizacion(id: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('cotizaciones')
-        .select('*')
+        .select('*, cotizacion_items(*)')
         .eq('id', id)
         .single()
 
@@ -41,13 +41,43 @@ export function useCrearCotizacion() {
 
   return useMutation({
     mutationFn: async (data: CotizacionFormData) => {
-      const { data: cotizacion, error } = await supabase
+      // Separar items del resto de datos
+      const { items, ...cotizacionData } = data as any
+
+      // Limpiar y asegurar tipos correctos
+      const datosLimpios = {
+        ...cotizacionData,
+        monto_neto_clp: Math.round(cotizacionData.monto_neto_clp || 0),
+        monto_neto_uf: Math.round((cotizacionData.monto_neto_uf || 0) * 100) / 100,
+        iva_clp: Math.round(cotizacionData.iva_clp || 0),
+        iva_uf: Math.round((cotizacionData.iva_uf || 0) * 100) / 100,
+        monto_total_clp: Math.round(cotizacionData.monto_total_clp || 0),
+        monto_total_uf: Math.round((cotizacionData.monto_total_uf || 0) * 100) / 100
+      }
+
+      // 1. Insertar la cotización
+      const { data: cotizacion, error: errorCotizacion } = await supabase
         .from('cotizaciones')
-        .insert([data])
+        .insert([datosLimpios])
         .select()
         .single()
 
-      if (error) throw error
+      if (errorCotizacion) throw errorCotizacion
+
+      // 2. Insertar los items si existen
+      if (items && items.length > 0) {
+        const itemsConCotizacionId = items.map((item: any) => ({
+          ...item,
+          cotizacion_id: cotizacion.id
+        }))
+
+        const { error: errorItems } = await supabase
+          .from('cotizacion_items')
+          .insert(itemsConCotizacionId)
+
+        if (errorItems) throw errorItems
+      }
+
       return cotizacion
     },
     onSuccess: () => {
@@ -60,15 +90,72 @@ export function useActualizarCotizacion() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ id, ...data }: CotizacionFormData & { id: string }) => {
-      const { data: cotizacion, error } = await supabase
+    mutationFn: async (params: { id: string; data: CotizacionFormData }) => {
+      const { id, data } = params
+      const { items, ...cotizacionData } = data as any
+
+      console.log('Actualizando cotización:', id)
+      console.log('Datos:', cotizacionData)
+      console.log('Items:', items)
+
+      // Limpiar y asegurar tipos correctos
+      const datosLimpios = {
+        ...cotizacionData,
+        monto_neto_clp: Math.round(cotizacionData.monto_neto_clp || 0),
+        monto_neto_uf: Math.round((cotizacionData.monto_neto_uf || 0) * 100) / 100,
+        iva_clp: Math.round(cotizacionData.iva_clp || 0),
+        iva_uf: Math.round((cotizacionData.iva_uf || 0) * 100) / 100,
+        monto_total_clp: Math.round(cotizacionData.monto_total_clp || 0),
+        monto_total_uf: Math.round((cotizacionData.monto_total_uf || 0) * 100) / 100
+      }
+
+      // 1. Actualizar la cotización
+      const { data: cotizacion, error: errorCotizacion } = await supabase
         .from('cotizaciones')
-        .update(data)
+        .update(datosLimpios)
         .eq('id', id)
         .select()
         .single()
 
-      if (error) throw error
+      if (errorCotizacion) {
+        console.error('Error actualizando cotización:', errorCotizacion)
+        throw errorCotizacion
+      }
+
+      // 2. Eliminar items anteriores
+      const { error: deleteError } = await supabase
+        .from('cotizacion_items')
+        .delete()
+        .eq('cotizacion_id', id)
+
+      if (deleteError) {
+        console.error('Error eliminando items:', deleteError)
+        throw deleteError
+      }
+
+      // 3. Insertar nuevos items si existen
+      if (items && items.length > 0) {
+        const itemsConCotizacionId = items.map((item: any) => {
+          // Eliminar propiedades temporales o de base de datos
+          const { id: tempId, cotizacion_items, ...itemData } = item
+          return {
+            ...itemData,
+            cotizacion_id: id
+          }
+        })
+
+        console.log('Insertando items:', itemsConCotizacionId)
+
+        const { error: errorItems } = await supabase
+          .from('cotizacion_items')
+          .insert(itemsConCotizacionId)
+
+        if (errorItems) {
+          console.error('Error insertando items:', errorItems)
+          throw errorItems
+        }
+      }
+
       return cotizacion
     },
     onSuccess: () => {

@@ -46,8 +46,11 @@ export interface Producto {
   nombre: string
   descripcion?: string
   codigo?: string
-  precio_unitario_clp: number
-  precio_unitario_uf: number
+  precio_neto_clp: number
+  precio_neto_uf: number
+  precio_unitario_clp: number  // Total con IVA
+  precio_unitario_uf: number   // Total con IVA
+  iva_porcentaje: number
   unidad_medida: string
   activo: boolean
   notas?: string
@@ -59,8 +62,9 @@ export interface ProductoFormData {
   nombre: string
   descripcion?: string
   codigo?: string
-  precio_unitario_clp: number
-  precio_unitario_uf: number
+  precio_neto_clp: number
+  precio_neto_uf: number
+  iva_porcentaje: number
   unidad_medida: string
   activo: boolean
   notas?: string
@@ -73,10 +77,16 @@ export interface CotizacionItem {
   producto_id: string
   descripcion?: string
   cantidad: number
-  precio_unitario_clp?: number
-  precio_unitario_uf?: number
-  subtotal_clp?: number
-  subtotal_uf?: number
+  precio_neto_clp?: number
+  precio_neto_uf?: number
+  iva_clp?: number
+  iva_uf?: number
+  subtotal_neto_clp?: number
+  subtotal_neto_uf?: number
+  subtotal_iva_clp?: number
+  subtotal_iva_uf?: number
+  subtotal_total_clp?: number
+  subtotal_total_uf?: number
 }
 
 export interface Cotizacion {
@@ -87,12 +97,15 @@ export interface Cotizacion {
   fecha: string
   moneda: Moneda
   uf_valor_referencia?: number
-  monto_clp?: number
-  monto_uf?: number
+  monto_neto_clp?: number
+  monto_neto_uf?: number
+  iva_clp?: number
+  iva_uf?: number
+  monto_total_clp?: number
+  monto_total_uf?: number
   estado: EstadoCotizacion
   descripcion?: string
   notas?: string
-  archivo_url?: string
   items?: CotizacionItem[]
   created_at: string
   updated_at: string
@@ -105,8 +118,12 @@ export interface CotizacionFormData {
   fecha: string
   moneda: Moneda
   uf_valor_referencia?: number
-  monto_clp?: number
-  monto_uf?: number
+  monto_neto_clp?: number
+  monto_neto_uf?: number
+  iva_clp?: number
+  iva_uf?: number
+  monto_total_clp?: number
+  monto_total_uf?: number
   estado: EstadoCotizacion
   descripcion?: string
   notas?: string
@@ -137,10 +154,7 @@ export interface OrdenCompra {
   monto_clp?: number
   monto_uf?: number
   estado: EstadoOrdenCompra
-  descripcion_items?: string
-  cantidad_items?: number
-  precio_unitario_clp?: number
-  pdf_url?: string
+  descripcion?: string
   notas?: string
   items?: OrdenCompraItem[]
   created_at: string
@@ -158,10 +172,9 @@ export interface OrdenCompraFormData {
   monto_clp?: number
   monto_uf?: number
   estado: EstadoOrdenCompra
-  descripcion_items?: string
-  cantidad_items?: number
-  precio_unitario_clp?: number
+  descripcion?: string
   notas?: string
+  items?: OrdenCompraItem[]
 }
 
 // === FACTURAS RECIBIDAS ===

@@ -9,8 +9,9 @@ const schema = z.object({
   nombre: z.string().min(1, 'El nombre es obligatorio'),
   descripcion: z.string().optional().or(z.literal('')),
   codigo: z.string().optional().or(z.literal('')),
-  precio_unitario_clp: z.coerce.number().nonnegative('El precio debe ser >= 0').default(0),
-  precio_unitario_uf: z.coerce.number().nonnegative('El precio debe ser >= 0').default(0),
+  precio_neto_clp: z.coerce.number().nonnegative('El precio debe ser >= 0').default(0),
+  precio_neto_uf: z.coerce.number().nonnegative('El precio debe ser >= 0').default(0),
+  iva_porcentaje: z.coerce.number().nonnegative().default(19),
   unidad_medida: z.string().default('unidad'),
   activo: z.boolean().default(true),
   notas: z.string().optional().or(z.literal(''))
@@ -24,54 +25,66 @@ interface ProductoFormProps {
 }
 
 export default function ProductoForm({ producto, onSubmit, onClose, isLoading }: ProductoFormProps) {
-  const { ufValue } = useUFValue()
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const  ufValue  = useUFValue()
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [lastEditedField, setLastEditedField] = useState<'clp' | 'uf' | null>(null)
+  const [ivaExento, setIvaExento] = useState(false)
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
     defaultValues: producto || {
       unidad_medida: 'unidad',
       activo: true,
-      precio_unitario_clp: 0,
-      precio_unitario_uf: 0
+      precio_neto_clp: 0,
+      precio_neto_uf: 0,
+      iva_porcentaje: 19
     }
   })
 
-  const precioCLP = watch('precio_unitario_clp')
-  const precioUF = watch('precio_unitario_uf')
+  const precioNetoCLP = watch('precio_neto_clp')
+  const precioNetoUF = watch('precio_neto_uf')
+  const ivaPorc = watch('iva_porcentaje')
 
-  // Cuando cambia el precio en CLP, actualizar UF
+  // Cuando cambia el precio neto en CLP, actualizar UF
   useEffect(() => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current)
 
     timeoutRef.current = setTimeout(() => {
-      if (precioCLP && precioCLP > 0 && lastEditedField === 'clp') {
-        const precioEnUF = precioCLP / ufValue
-        setValue('precio_unitario_uf', Math.round(precioEnUF * 100) / 100)
+      if (precioNetoCLP && precioNetoCLP > 0 && lastEditedField === 'clp') {
+        const precioEnUF = precioNetoCLP / ufValue
+        setValue('precio_neto_uf', Math.round(precioEnUF * 100) / 100)
       }
     }, 500)
 
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current)
     }
-  }, [precioCLP, ufValue, setValue, lastEditedField])
+  }, [precioNetoCLP, ufValue, setValue, lastEditedField])
 
-  // Cuando cambia el precio en UF, actualizar CLP
+  // Cuando cambia el precio neto en UF, actualizar CLP
   useEffect(() => {
     if (timeoutRef.current) clearTimeout(timeoutRef.current)
 
     timeoutRef.current = setTimeout(() => {
-      if (precioUF && precioUF > 0 && lastEditedField === 'uf') {
-        const precioEnCLP = precioUF * ufValue
-        setValue('precio_unitario_clp', Math.round(precioEnCLP))
+      if (precioNetoUF && precioNetoUF > 0 && lastEditedField === 'uf') {
+        const precioEnCLP = precioNetoUF * ufValue
+        setValue('precio_neto_clp', Math.round(precioEnCLP))
       }
     }, 500)
 
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current)
     }
-  }, [precioUF, ufValue, setValue, lastEditedField])
+  }, [precioNetoUF, ufValue, setValue, lastEditedField])
+
+  // Cuando cambia el estado de exención, actualizar IVA
+  useEffect(() => {
+    if (ivaExento) {
+      setValue('iva_porcentaje', 0)
+    } else {
+      setValue('iva_porcentaje', 19)
+    }
+  }, [ivaExento, setValue])
 
   const onSubmitForm = async (data: any) => {
     try {
@@ -80,6 +93,10 @@ export default function ProductoForm({ producto, onSubmit, onClose, isLoading }:
       console.error('Error:', error)
     }
   }
+
+  // Calcular totales con IVA
+  const totalConIVACLP = precioNetoCLP * (1 + (ivaPorc / 100))
+  const totalConIVAUF = precioNetoUF * (1 + (ivaPorc / 100))
 
   return (
     <form onSubmit={handleSubmit(onSubmitForm)} className="space-y-6">
@@ -114,13 +131,13 @@ export default function ProductoForm({ producto, onSubmit, onClose, isLoading }:
               {...register('unidad_medida')}
               className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:ring-blue-500 focus:border-blue-500"
             >
-              <option value="unidad">un</option>
-              <option value="metro">m</option>
-              <option value="kilo">Kg</option>
-              <option value="litro">L</option>
+              <option value="unidad">Unidad</option>
+              <option value="metro">Metro</option>
+              <option value="kilo">Kilo</option>
+              <option value="litro">Litro</option>
               <option value="m2">m²</option>
               <option value="m3">m³</option>
-              <option value="global">gl</option>
+              <option value="gl">Global (gl)</option>
             </select>
           </div>
 
@@ -142,34 +159,68 @@ export default function ProductoForm({ producto, onSubmit, onClose, isLoading }:
           <h3 className="text-sm font-semibold text-slate-900">Precios</h3>
           <span className="text-xs text-slate-500">UF actual: ${ufValue.toLocaleString('es-CL', { maximumFractionDigits: 2 })}</span>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+
+        <div className="grid grid-cols-2 gap-4 mb-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Precio unitario CLP</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Precio Neto CLP</label>
             <input
-              {...register('precio_unitario_clp')}
+              {...register('precio_neto_clp')}
               type="number"
               step="any"
               onFocus={() => setLastEditedField('clp')}
               className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:ring-blue-500 focus:border-blue-500"
               placeholder="0"
             />
-            {errors.precio_unitario_clp && <p className="text-red-500 text-xs mt-1">{String(errors.precio_unitario_clp.message)}</p>}
+            {errors.precio_neto_clp && <p className="text-red-500 text-xs mt-1">{String(errors.precio_neto_clp.message)}</p>}
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Precio unitario UF</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Precio Neto UF</label>
             <input
-              {...register('precio_unitario_uf')}
+              {...register('precio_neto_uf')}
               type="number"
               step="0.01"
               onFocus={() => setLastEditedField('uf')}
               className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:ring-blue-500 focus:border-blue-500"
               placeholder="0"
             />
-            {errors.precio_unitario_uf && <p className="text-red-500 text-xs mt-1">{String(errors.precio_unitario_uf.message)}</p>}
+            {errors.precio_neto_uf && <p className="text-red-500 text-xs mt-1">{String(errors.precio_neto_uf.message)}</p>}
           </div>
         </div>
-        <p className="text-xs text-slate-500 mt-2">Los precios se convierten automáticamente entre CLP y UF</p>
+
+        {/* IVA - Checkbox para exención */}
+        <div className="mb-4 p-3 bg-slate-50 rounded-md">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={ivaExento}
+              onChange={(e) => setIvaExento(e.target.checked)}
+              className="w-4 h-4 rounded border-slate-300"
+            />
+            <span className="text-sm text-slate-700 font-medium">Producto exento de IVA (0%)</span>
+          </label>
+          <p className="text-xs text-slate-500 mt-1">
+            {ivaExento ? 'Este producto no tiene IVA' : 'Este producto tiene IVA del 19%'}
+          </p>
+        </div>
+
+        {/* Precio Total con IVA (calculado, solo lectura) */}
+        <div className="grid grid-cols-2 gap-4 p-3 bg-slate-50 rounded-md">
+          <div>
+            <label className="block text-xs text-slate-600 font-medium mb-1">Total con IVA CLP</label>
+            <div className="text-sm font-semibold text-slate-900">
+              ${totalConIVACLP.toLocaleString('es-CL', { maximumFractionDigits: 0 })}
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-600 font-medium mb-1">Total con IVA UF</label>
+            <div className="text-sm font-semibold text-slate-900">
+              {totalConIVAUF.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF
+            </div>
+          </div>
+        </div>
+
+        <p className="text-xs text-slate-500 mt-2">Los precios netos se convierten automáticamente entre CLP y UF</p>
       </div>
 
       {/* Información adicional */}

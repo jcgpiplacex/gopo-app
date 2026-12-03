@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -7,7 +7,8 @@ import { useProveedores } from '../hooks/useProveedores'
 import { useProyectos } from '../../proyectos/hooks/useProyectos'
 import { useProductos } from '../hooks/useProductos'
 import { useCrearProducto } from '../hooks/useProductos'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
+import { useUFValue } from '../hooks/useUFValue'
 
 const schema = z.object({
   numero: z.string().min(1, 'El número es obligatorio'),
@@ -15,10 +16,13 @@ const schema = z.object({
   proyecto_id: z.string().min(1, 'El proyecto es obligatorio'),
   fecha: z.string().min(1, 'La fecha es obligatoria'),
   moneda: z.enum(['CLP', 'UF']).default('CLP'),
-  uf_valor_referencia: z.coerce.number().optional(),
-  monto_clp: z.coerce.number().nonnegative().optional(),
-  monto_uf: z.coerce.number().nonnegative().optional(),
-  estado: z.enum(['en_revision', 'aceptada', 'rechazada']).default('en_revision'),
+  monto_neto_clp: z.coerce.number().nonnegative().optional(),
+  monto_neto_uf: z.coerce.number().nonnegative().optional(),
+  iva_clp: z.coerce.number().nonnegative().optional(),
+  iva_uf: z.coerce.number().nonnegative().optional(),
+  monto_total_clp: z.coerce.number().nonnegative().optional(),
+  monto_total_uf: z.coerce.number().nonnegative().optional(),
+  estado: z.enum(['pendiente', 'aprobada', 'rechazada']).default('pendiente'),
   descripcion: z.string().optional().or(z.literal('')),
   notas: z.string().optional().or(z.literal(''))
 })
@@ -34,58 +38,95 @@ export default function CotizacionForm({ cotizacion, onSubmit, onClose, isLoadin
   const { data: proveedores } = useProveedores()
   const { data: proyectos } = useProyectos()
   const { data: productos, refetch: refetchProductos } = useProductos()
+  const ufValue = useUFValue()
   const crearProductoMutation = useCrearProducto()
-  
-  const [items, setItems] = useState<any[]>(cotizacion?.items || [])
+
+  const [items, setItems] = useState<any[]>([])
   const [productoSeleccionado, setProductoSeleccionado] = useState('')
   const [cantidad, setCantidad] = useState(1)
-  const [ufActual, setUfActual] = useState(38500)
-  
+
   const [showNuevoProducto, setShowNuevoProducto] = useState(false)
   const [nuevoProductoData, setNuevoProductoData] = useState({
     nombre: '',
     codigo: '',
-    precio_unitario_clp: 0,
-    precio_unitario_uf: 0,
+    precio_neto_clp: 0,
+    precio_neto_uf: 0,
+    iva_porcentaje: 19,
     unidad_medida: 'unidad',
     activo: true
   })
 
   const [lastEditedPrecioField, setLastEditedPrecioField] = useState<'clp' | 'uf' | null>(null)
-const timeoutRefProducto = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [ivaExento, setIvaExento] = useState(false)
+  const timeoutRefProducto = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-// Conversión automática de precios en nuevo producto
-useEffect(() => {
-  if (timeoutRefProducto.current) clearTimeout(timeoutRefProducto.current)
-
-  timeoutRefProducto.current = setTimeout(() => {
-    if (lastEditedPrecioField === 'clp' && nuevoProductoData.precio_unitario_clp > 0) {
-      const precioEnUF = nuevoProductoData.precio_unitario_clp / ufActual
-      setNuevoProductoData(prev => ({
-        ...prev,
-        precio_unitario_uf: Math.round(precioEnUF * 100) / 100
-      }))
-    } else if (lastEditedPrecioField === 'uf' && nuevoProductoData.precio_unitario_uf > 0) {
-      const precioEnCLP = nuevoProductoData.precio_unitario_uf * ufActual
-      setNuevoProductoData(prev => ({
-        ...prev,
-        precio_unitario_clp: Math.round(precioEnCLP)
-      }))
+  // Cargar items cuando la cotización cambia
+  useEffect(() => {
+    if (cotizacion?.cotizacion_items && Array.isArray(cotizacion.cotizacion_items)) {
+      console.log('Cargando items de cotización:', cotizacion.cotizacion_items)
+      setItems(cotizacion.cotizacion_items)
+    } else if (cotizacion?.items && Array.isArray(cotizacion.items)) {
+      console.log('Cargando items (formato alternativo):', cotizacion.items)
+      setItems(cotizacion.items)
+    } else {
+      console.log('No hay items para cargar')
+      setItems([])
     }
-  }, 500)
+  }, [cotizacion?.id])
 
-  return () => {
+  // Conversión automática de precios en nuevo producto
+  useEffect(() => {
     if (timeoutRefProducto.current) clearTimeout(timeoutRefProducto.current)
-  }
-}, [nuevoProductoData.precio_unitario_clp, nuevoProductoData.precio_unitario_uf, lastEditedPrecioField, ufActual])
+
+    timeoutRefProducto.current = setTimeout(() => {
+      if (lastEditedPrecioField === 'clp' && nuevoProductoData.precio_neto_clp > 0) {
+        const precioEnUF = nuevoProductoData.precio_neto_clp / ufValue
+        setNuevoProductoData(prev => ({
+          ...prev,
+          precio_neto_uf: Math.round(precioEnUF * 100) / 100
+        }))
+      } else if (lastEditedPrecioField === 'uf' && nuevoProductoData.precio_neto_uf > 0) {
+        const precioEnCLP = nuevoProductoData.precio_neto_uf * ufValue
+        setNuevoProductoData(prev => ({
+          ...prev,
+          precio_neto_clp: Math.round(precioEnCLP)
+        }))
+      }
+    }, 500)
+
+    return () => {
+      if (timeoutRefProducto.current) clearTimeout(timeoutRefProducto.current)
+    }
+  }, [nuevoProductoData.precio_neto_clp, nuevoProductoData.precio_neto_uf, lastEditedPrecioField, ufValue])
+
+  // Actualizar IVA cuando cambia ivaExento
+  useEffect(() => {
+    setNuevoProductoData(prev => ({
+      ...prev,
+      iva_porcentaje: ivaExento ? 0 : 19
+    }))
+  }, [ivaExento])
 
   const { register, handleSubmit, watch, formState: { errors }, setValue } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: cotizacion || {
+    defaultValues: cotizacion ? {
+      numero: cotizacion.numero,
+      proveedor_id: cotizacion.proveedor_id,
+      proyecto_id: cotizacion.proyecto_id,
+      fecha: cotizacion.fecha,
+      moneda: cotizacion.moneda || 'CLP',
+      monto_neto_clp: cotizacion.monto_neto_clp,
+      monto_neto_uf: cotizacion.monto_neto_uf,
+      iva_clp: cotizacion.iva_clp,
+      iva_uf: cotizacion.iva_uf,
+      monto_total_clp: cotizacion.monto_total_clp,
+      monto_total_uf: cotizacion.monto_total_uf,
+      estado: cotizacion.estado || 'pendiente',
+      notas: cotizacion.notas || ''
+    } : {
       moneda: 'CLP',
-      estado: 'en_revision',
-      fecha: new Date().toISOString().split('T')[0],
-      uf_valor_referencia: ufActual
+      estado: 'pendiente',
+      fecha: new Date().toISOString().split('T')[0]
     }
   })
 
@@ -95,48 +136,68 @@ useEffect(() => {
     const producto = productos?.find(p => p.id === productoSeleccionado)
     if (!producto || cantidad <= 0) return
 
-    const precioUnitario = moneda === 'CLP' ? producto.precio_unitario_clp : producto.precio_unitario_uf
-    const subtotal = precioUnitario * cantidad
+    // Calcular subtotal neto
+    const precioNetoUnitario = moneda === 'CLP' ? producto.precio_neto_clp : producto.precio_neto_uf
+    const subtotalNeto = precioNetoUnitario * cantidad
+
+    // Calcular IVA y total
+    const ivaRate = producto.iva_porcentaje / 100
+    const subtotalIVA = subtotalNeto * ivaRate
+    const subtotalTotal = subtotalNeto + subtotalIVA
+
+    // Convertir a ambas monedas
+    const subtotalNeto_CLP = moneda === 'CLP' ? subtotalNeto : subtotalNeto * ufValue
+    const subtotalNeto_UF = moneda === 'CLP' ? subtotalNeto / ufValue : subtotalNeto
+    const subtotalIVA_CLP = moneda === 'CLP' ? subtotalIVA : subtotalIVA * ufValue
+    const subtotalIVA_UF = moneda === 'CLP' ? subtotalIVA / ufValue : subtotalIVA
+    const subtotalTotal_CLP = moneda === 'CLP' ? subtotalTotal : subtotalTotal * ufValue
+    const subtotalTotal_UF = moneda === 'CLP' ? subtotalTotal / ufValue : subtotalTotal
 
     const nuevoItem = {
       id: `temp-${Date.now()}`,
       producto_id: producto.id,
       descripcion: producto.nombre,
       cantidad,
-      precio_unitario_clp: producto.precio_unitario_clp,
-      precio_unitario_uf: producto.precio_unitario_uf,
-      subtotal_clp: moneda === 'CLP' ? subtotal : subtotal * ufActual,
-      subtotal_uf: moneda === 'UF' ? subtotal : subtotal / ufActual
+      precio_neto_clp: producto.precio_neto_clp,
+      precio_neto_uf: producto.precio_neto_uf,
+      iva_porcentaje: producto.iva_porcentaje,
+      subtotal_neto_clp: subtotalNeto_CLP,
+      subtotal_neto_uf: subtotalNeto_UF,
+      subtotal_iva_clp: subtotalIVA_CLP,
+      subtotal_iva_uf: subtotalIVA_UF,
+      subtotal_total_clp: subtotalTotal_CLP,
+      subtotal_total_uf: subtotalTotal_UF
     }
 
-    setItems([...items, nuevoItem])
+    const nuevosItems = [...items, nuevoItem]
+    setItems(nuevosItems)
     setProductoSeleccionado('')
     setCantidad(1)
 
-    // Actualizar monto total
-    const total = items.reduce((sum, item) => sum + (moneda === 'CLP' ? item.subtotal_clp : item.subtotal_uf), 0) + subtotal
-    if (moneda === 'CLP') {
-      setValue('monto_clp', total)
-      setValue('monto_uf', total / ufActual)
-    } else {
-      setValue('monto_uf', total)
-      setValue('monto_clp', total * ufActual)
-    }
+    // Actualizar montos totales
+    actualizarTotales(nuevosItems)
+  }
+
+  const actualizarTotales = (itemsList: any[]) => {
+    const totalNeto_CLP = itemsList.reduce((sum, item) => sum + item.subtotal_neto_clp, 0)
+    const totalNeto_UF = itemsList.reduce((sum, item) => sum + item.subtotal_neto_uf, 0)
+    const totalIVA_CLP = itemsList.reduce((sum, item) => sum + item.subtotal_iva_clp, 0)
+    const totalIVA_UF = itemsList.reduce((sum, item) => sum + item.subtotal_iva_uf, 0)
+    const totalTotal_CLP = itemsList.reduce((sum, item) => sum + item.subtotal_total_clp, 0)
+    const totalTotal_UF = itemsList.reduce((sum, item) => sum + item.subtotal_total_uf, 0)
+
+    setValue('monto_neto_clp', Math.round(totalNeto_CLP))
+    setValue('monto_neto_uf', Math.round(totalNeto_UF * 100) / 100)
+    setValue('iva_clp', Math.round(totalIVA_CLP))
+    setValue('iva_uf', Math.round(totalIVA_UF * 100) / 100)
+    setValue('monto_total_clp', Math.round(totalTotal_CLP))
+    setValue('monto_total_uf', Math.round(totalTotal_UF * 100) / 100)
   }
 
   const eliminarItem = (id: string) => {
     const nuevosItems = items.filter(i => i.id !== id)
     setItems(nuevosItems)
-
-    // Recalcular total
-    const total = nuevosItems.reduce((sum, item) => sum + (moneda === 'CLP' ? item.subtotal_clp : item.subtotal_uf), 0)
-    if (moneda === 'CLP') {
-      setValue('monto_clp', total)
-      setValue('monto_uf', total / ufActual)
-    } else {
-      setValue('monto_uf', total)
-      setValue('monto_clp', total * ufActual)
-    }
+    actualizarTotales(nuevosItems)
   }
 
   const handleCrearProducto = async () => {
@@ -146,12 +207,13 @@ useEffect(() => {
       setNuevoProductoData({
         nombre: '',
         codigo: '',
-        precio_unitario_clp: 0,
-        precio_unitario_uf: 0,
+        precio_neto_clp: 0,
+        precio_neto_uf: 0,
+        iva_porcentaje: 19,
         unidad_medida: 'unidad',
         activo: true
       })
-      // Refrescar lista de productos
+      setIvaExento(false)
       refetchProductos()
     } catch (err) {
       console.error('Error:', err)
@@ -160,15 +222,30 @@ useEffect(() => {
   }
 
   const onSubmitForm = async (data: any) => {
+    if (items.length === 0) {
+      alert('Debes agregar al menos un producto a la cotización')
+      return
+    }
+
     try {
-      await onSubmit(data)
+      const dataConItems = {
+        ...data,
+        items: items.map(({ id, ...rest }) => rest)
+      }
+      console.log('Enviando datos:', dataConItems)
+      await onSubmit(dataConItems)
     } catch (error) {
       console.error('Error:', error)
+      alert('Error al guardar la cotización: ' + (error instanceof Error ? error.message : 'Error desconocido'))
     }
   }
 
-  const totalCLP = items.reduce((sum, item) => sum + item.subtotal_clp, 0)
-  const totalUF = items.reduce((sum, item) => sum + item.subtotal_uf, 0)
+  const totalNeto_CLP = items.reduce((sum, item) => sum + item.subtotal_neto_clp, 0)
+  const totalNeto_UF = items.reduce((sum, item) => sum + item.subtotal_neto_uf, 0)
+  const totalIVA_CLP = items.reduce((sum, item) => sum + item.subtotal_iva_clp, 0)
+  const totalIVA_UF = items.reduce((sum, item) => sum + item.subtotal_iva_uf, 0)
+  const totalTotal_CLP = items.reduce((sum, item) => sum + item.subtotal_total_clp, 0)
+  const totalTotal_UF = items.reduce((sum, item) => sum + item.subtotal_total_uf, 0)
 
   return (
     <form onSubmit={handleSubmit(onSubmitForm)} className="space-y-6">
@@ -242,8 +319,8 @@ useEffect(() => {
               {...register('estado')}
               className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:ring-blue-500 focus:border-blue-500"
             >
-              <option value="en_revision">En Revisión</option>
-              <option value="aceptada">Aceptada</option>
+              <option value="pendiente">Pendiente</option>
+              <option value="aprobada">Aprobada</option>
               <option value="rechazada">Rechazada</option>
             </select>
           </div>
@@ -253,7 +330,7 @@ useEffect(() => {
       {/* Items */}
       <div>
         <h3 className="text-sm font-semibold text-slate-900 mb-4">Items</h3>
-        
+
         {/* Modal para nuevo producto */}
         {showNuevoProducto && (
           <div className="bg-slate-50 border border-slate-300 rounded-lg p-4 mb-4">
@@ -284,32 +361,46 @@ useEffect(() => {
                 <option value="litro">Litro</option>
                 <option value="m2">m²</option>
                 <option value="m3">m³</option>
-                <option value="gl">Global</option>
+                <option value="gl">Global (gl)</option>
               </select>
-<div>
-  <label className="text-xs text-slate-600">Precio CLP</label>
-  <input
-    type="number"
-    step="any"
-    placeholder="0"
-    value={nuevoProductoData.precio_unitario_clp || ''}
-    onFocus={() => setLastEditedPrecioField('clp')}
-    onChange={(e) => setNuevoProductoData({ ...nuevoProductoData, precio_unitario_clp: Number(e.target.value) || 0 })}
-    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm"
-  />
-</div>
-<div>
-  <label className="text-xs text-slate-600">Precio UF</label>
-  <input
-    type="number"
-    step="0.01"
-    placeholder="0"
-    value={nuevoProductoData.precio_unitario_uf || ''}
-    onFocus={() => setLastEditedPrecioField('uf')}
-    onChange={(e) => setNuevoProductoData({ ...nuevoProductoData, precio_unitario_uf: Number(e.target.value) || 0 })}
-    className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm"
-  />
-</div>
+
+              <div>
+                <label className="text-xs text-slate-600">Precio Neto CLP</label>
+                <input
+                  type="number"
+                  step="any"
+                  placeholder="0"
+                  value={nuevoProductoData.precio_neto_clp || ''}
+                  onFocus={() => setLastEditedPrecioField('clp')}
+                  onChange={(e) => setNuevoProductoData({ ...nuevoProductoData, precio_neto_clp: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-600">Precio Neto UF</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="0"
+                  value={nuevoProductoData.precio_neto_uf || ''}
+                  onFocus={() => setLastEditedPrecioField('uf')}
+                  onChange={(e) => setNuevoProductoData({ ...nuevoProductoData, precio_neto_uf: Number(e.target.value) || 0 })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm"
+                />
+              </div>
+
+              <div className="col-span-2">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={ivaExento}
+                    onChange={(e) => setIvaExento(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300"
+                  />
+                  <span className="text-xs text-slate-700 font-medium">Exento de IVA</span>
+                </label>
+              </div>
             </div>
             <div className="flex gap-2">
               <button
@@ -322,7 +413,10 @@ useEffect(() => {
               </button>
               <button
                 type="button"
-                onClick={() => setShowNuevoProducto(false)}
+                onClick={() => {
+                  setShowNuevoProducto(false)
+                  setIvaExento(false)
+                }}
                 className="flex-1 px-3 py-2 bg-slate-300 text-slate-900 rounded-md hover:bg-slate-400 text-xs font-medium"
               >
                 Cancelar
@@ -378,15 +472,18 @@ useEffect(() => {
 
         {/* Tabla de items */}
         {items.length > 0 && (
-          <div className="border border-slate-300 rounded-lg overflow-hidden">
+          <div className="border border-slate-300 rounded-lg overflow-hidden overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-100 border-b border-slate-300">
-                  <th className="px-3 py-2 text-left">Descripción</th>
-                  <th className="px-3 py-2 text-right">Cantidad</th>
-                  <th className="px-3 py-2 text-right">Precio Unitario</th>
-                  <th className="px-3 py-2 text-right">Subtotal</th>
-                  <th className="px-3 py-2 text-center">Acción</th>
+                  <th className="px-3 py-2 text-left min-w-32">Descripción</th>
+                  <th className="px-3 py-2 text-right min-w-16">Cantidad</th>
+                  <th className="px-3 py-2 text-right min-w-20">Precio Neto</th>
+                  <th className="px-3 py-2 text-right min-w-20">Subtotal Neto</th>
+                  <th className="px-3 py-2 text-right min-w-16">IVA %</th>
+                  <th className="px-3 py-2 text-right min-w-16">IVA</th>
+                  <th className="px-3 py-2 text-right min-w-20">Total</th>
+                  <th className="px-3 py-2 text-center min-w-10">Acción</th>
                 </tr>
               </thead>
               <tbody>
@@ -396,14 +493,27 @@ useEffect(() => {
                     <td className="px-3 py-2 text-right">{item.cantidad}</td>
                     <td className="px-3 py-2 text-right">
                       {moneda === 'CLP'
-                        ? `$${item.precio_unitario_clp.toLocaleString('es-CL')}`
-                        : `${item.precio_unitario_uf.toLocaleString('es-CL')} UF`
+                        ? `$${item.precio_neto_clp.toLocaleString('es-CL')}`
+                        : `${item.precio_neto_uf.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF`
                       }
                     </td>
                     <td className="px-3 py-2 text-right font-medium">
                       {moneda === 'CLP'
-                        ? `$${item.subtotal_clp.toLocaleString('es-CL')}`
-                        : `${item.subtotal_uf.toLocaleString('es-CL')} UF`
+                        ? `$${Math.round(item.subtotal_neto_clp).toLocaleString('es-CL')}`
+                        : `${item.subtotal_neto_uf.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF`
+                      }
+                    </td>
+                    <td className="px-3 py-2 text-right">{item.iva_porcentaje}%</td>
+                    <td className="px-3 py-2 text-right">
+                      {moneda === 'CLP'
+                        ? `$${Math.round(item.subtotal_iva_clp).toLocaleString('es-CL')}`
+                        : `${item.subtotal_iva_uf.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF`
+                      }
+                    </td>
+                    <td className="px-3 py-2 text-right font-semibold">
+                      {moneda === 'CLP'
+                        ? `$${Math.round(item.subtotal_total_clp).toLocaleString('es-CL')}`
+                        : `${item.subtotal_total_uf.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF`
                       }
                     </td>
                     <td className="px-3 py-2 text-center">
@@ -419,15 +529,37 @@ useEffect(() => {
                 ))}
               </tbody>
               <tfoot>
-                <tr className="bg-slate-50 font-semibold border-t-2 border-slate-300">
-                  <td colSpan={3} className="px-3 py-2 text-right">Total:</td>
+                <tr className="bg-slate-100 font-semibold border-t-2 border-slate-300">
+                  <td colSpan={3} className="px-3 py-2 text-right">Subtotal Neto:</td>
                   <td className="px-3 py-2 text-right">
                     {moneda === 'CLP'
-                      ? `$${totalCLP.toLocaleString('es-CL')}`
-                      : `${totalUF.toLocaleString('es-CL')} UF`
+                      ? `$${Math.round(totalNeto_CLP).toLocaleString('es-CL')}`
+                      : `${totalNeto_UF.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF`
                     }
                   </td>
+                  <td colSpan={2} />
                   <td />
+                </tr>
+                <tr className="bg-slate-50 font-semibold border-b border-slate-300">
+                  <td colSpan={3} className="px-3 py-2 text-right">IVA Total:</td>
+                  <td className="px-3 py-2 text-right">
+                    {moneda === 'CLP'
+                      ? `$${Math.round(totalIVA_CLP).toLocaleString('es-CL')}`
+                      : `${totalIVA_UF.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF`
+                    }
+                  </td>
+                  <td colSpan={2} />
+                  <td />
+                </tr>
+                <tr className="bg-blue-100 font-bold border-t-2 border-blue-300">
+                  <td colSpan={3} className="px-3 py-2 text-right">TOTAL:</td>
+                  <td className="px-3 py-2 text-right text-blue-900">
+                    {moneda === 'CLP'
+                      ? `$${Math.round(totalTotal_CLP).toLocaleString('es-CL')}`
+                      : `${totalTotal_UF.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF`
+                    }
+                  </td>
+                  <td colSpan={3} />
                 </tr>
               </tfoot>
             </table>

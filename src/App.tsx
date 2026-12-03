@@ -7,6 +7,7 @@ import HitosPage from './modules/proyectos/pages/HitosPage'
 import GanttPage from './modules/proyectos/pages/GanttPage'
 import ProductosPage from './modules/compras/pages/ProductosPage'
 import CotizacionesPage from './modules/compras/pages/CotizacionesPage'
+import OrdenesCompraPage from './modules/compras/pages/OrdenesCompraPage'
 
 // Páginas placeholder (las crearemos después)
 const Dashboard = () => <Layout title="Dashboard"><div className="p-6">Dashboard en construcción</div></Layout>
@@ -27,6 +28,7 @@ function App() {
         <Route path="/proyectos/gantt" element={<GanttPage />} />
         <Route path="/compras/productos" element={<ProductosPage />} />
         <Route path="/compras/cotizaciones" element={<CotizacionesPage />} />
+        <Route path="/compras/ordenes-compra" element={<OrdenesCompraPage />} />
 
         <Route path="*" element={<Layout title="Página no encontrada"><div className="p-6">404</div></Layout>} />
       </Routes>

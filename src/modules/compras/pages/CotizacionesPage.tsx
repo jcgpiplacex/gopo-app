@@ -31,7 +31,11 @@ export default function CotizacionesPage() {
   const handleSubmit = async (data: any) => {
     try {
       if (editingCotizacion) {
-        await actualizarMutation.mutateAsync({ ...data, id: editingCotizacion.id })
+        // Pasar id y data en la estructura correcta
+        await actualizarMutation.mutateAsync({
+          id: editingCotizacion.id,
+          data
+        })
       } else {
         await crearMutation.mutateAsync(data)
       }

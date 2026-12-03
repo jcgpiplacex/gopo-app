@@ -1,28 +1,38 @@
 import { useEffect, useState } from 'react'
+import { supabase } from '../../../lib/supabase'
 
 export function useUFValue() {
-  const [ufValue, setUfValue] = useState<number>(38500) // Valor por defecto
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [ufValue, setUfValue] = useState<number>(41200)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const fetchUFValue = async () => {
       try {
-        setLoading(true)
-        // Usando mindicador.cl (API gratuita chilena)
-        const response = await fetch('https://mindicador.cl/api/uf')
-        const data = await response.json()
-        
-        if (data.serie && data.serie.length > 0) {
-          // Obtener el valor más reciente
-          const latestValue = data.serie[0].valor
-          setUfValue(latestValue)
-          setError(null)
+        // Primero intenta obtener de Supabase (cache)
+        const today = new Date().toISOString().split('T')[0]
+        const { data } = await supabase
+          .from('uf_values')
+          .select('valor')
+          .eq('fecha', today)
+          .single()
+
+        if (data?.valor) {
+          setUfValue(data.valor)
+          setLoading(false)
+          return
         }
-      } catch (err) {
-        console.error('Error fetching UF value:', err)
-        setError('No se pudo obtener el valor de la UF')
-        // Mantener el valor por defecto
+
+        // Si no existe, llama la función sin autenticación
+        const response = await fetch(
+          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/update-uf-node`
+        )
+
+        const result = await response.json()
+        if (result.success) {
+          setUfValue(result.valor)
+        }
+      } catch (error) {
+        console.error('Error fetching UF value:', error)
       } finally {
         setLoading(false)
       }
@@ -31,5 +41,5 @@ export function useUFValue() {
     fetchUFValue()
   }, [])
 
-  return { ufValue, loading, error }
+  return ufValue
 }

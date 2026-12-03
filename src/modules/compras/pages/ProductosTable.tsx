@@ -41,8 +41,9 @@ export default function ProductosTable({
           <tr className="border-b border-slate-200 bg-slate-50">
             <th className="px-6 py-3 text-left font-semibold text-slate-700">Nombre</th>
             <th className="px-6 py-3 text-left font-semibold text-slate-700">Código</th>
-            <th className="px-6 py-3 text-left font-semibold text-slate-700">Precio CLP</th>
-            <th className="px-6 py-3 text-left font-semibold text-slate-700">Precio UF</th>
+            <th className="px-6 py-3 text-right font-semibold text-slate-700">Precio Neto CLP</th>
+            <th className="px-6 py-3 text-right font-semibold text-slate-700">Precio Neto UF</th>
+            <th className="px-6 py-3 text-right font-semibold text-slate-700">IVA %</th>
             <th className="px-6 py-3 text-left font-semibold text-slate-700">Unidad</th>
             <th className="px-6 py-3 text-center font-semibold text-slate-700">Acciones</th>
           </tr>
@@ -54,11 +55,14 @@ export default function ProductosTable({
                 <span className="font-medium text-slate-900">{producto.nombre}</span>
               </td>
               <td className="px-6 py-3 text-slate-600">{producto.codigo || '—'}</td>
-              <td className="px-6 py-3 text-slate-600">
-                ${producto.precio_unitario_clp.toLocaleString('es-CL', { maximumFractionDigits: 0 })}
+              <td className="px-6 py-3 text-slate-600 text-right font-medium">
+                ${Math.round(producto.precio_neto_clp || 0).toLocaleString('es-CL')}
               </td>
-              <td className="px-6 py-3 text-slate-600">
-                {producto.precio_unitario_uf.toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF
+              <td className="px-6 py-3 text-slate-600 text-right font-medium">
+                {(producto.precio_neto_uf || 0).toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF
+              </td>
+              <td className="px-6 py-3 text-slate-600 text-right">
+                {producto.iva_porcentaje || 19}%
               </td>
               <td className="px-6 py-3 text-slate-600">{producto.unidad_medida}</td>
               <td className="px-6 py-3">

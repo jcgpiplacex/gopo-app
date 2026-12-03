@@ -24,8 +24,9 @@ const NAV_ITEMS: NavItem[] = [
     icon: 'ti-shopping-cart',
     children: [
       { label: 'Productos', icon: 'ti-package', path: '/compras/productos' },
+      { label: 'Proveedores', icon: 'ti-truck', path: '/compras/proveedores' },
       { label: 'Cotizaciones', icon: 'ti-file-text', path: '/compras/cotizaciones' },
-      { label: 'Órdenes de Compra', icon: 'ti-receipt', path: '/compras/ordenes' },
+      { label: 'Órdenes de Compra', icon: 'ti-receipt', path: '/compras/ordenes-compra' },
       { label: 'Facturas Recibidas', icon: 'ti-invoice', path: '/compras/facturas' }
     ]
   },

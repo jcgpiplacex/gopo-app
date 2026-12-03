@@ -79,7 +79,7 @@ export default function CotizacionesTable({
             <th className="px-6 py-3 text-left font-semibold text-slate-700">Proveedor</th>
             <th className="px-6 py-3 text-left font-semibold text-slate-700">Proyecto</th>
             <th className="px-6 py-3 text-left font-semibold text-slate-700">Fecha</th>
-            <th className="px-6 py-3 text-left font-semibold text-slate-700">Monto</th>
+            <th className="px-6 py-3 text-right font-semibold text-slate-700">Monto Total</th>
             <th className="px-6 py-3 text-left font-semibold text-slate-700">Moneda</th>
             <th className="px-6 py-3 text-left font-semibold text-slate-700">Estado</th>
             <th className="px-6 py-3 text-center font-semibold text-slate-700">Acciones</th>
@@ -96,10 +96,10 @@ export default function CotizacionesTable({
               <td className="px-6 py-3 text-slate-600">
                 {new Date(cotizacion.fecha).toLocaleDateString('es-CL')}
               </td>
-              <td className="px-6 py-3 text-slate-600 font-medium">
+              <td className="px-6 py-3 text-slate-600 font-semibold text-right">
                 {cotizacion.moneda === 'CLP'
-                  ? `$${cotizacion.monto_clp?.toLocaleString('es-CL', { maximumFractionDigits: 0 }) || '0'}`
-                  : `${cotizacion.monto_uf?.toLocaleString('es-CL', { maximumFractionDigits: 2 }) || '0'} UF`
+                  ? `$${Math.round(cotizacion.monto_total_clp || 0).toLocaleString('es-CL')}`
+                  : `${(cotizacion.monto_total_uf || 0).toLocaleString('es-CL', { maximumFractionDigits: 2 })} UF`
                 }
               </td>
               <td className="px-6 py-3 text-slate-600">{cotizacion.moneda}</td>
