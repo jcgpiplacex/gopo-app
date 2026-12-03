@@ -1,5 +1,5 @@
 export type TipoCuenta = 'corriente' | 'ahorro' | 'vista' | 'otro'
-export type EstadoCotizacion = 'borrador' | 'aceptada' | 'rechazada'
+export type EstadoCotizacion = 'pendiente' | 'aprobada' | 'rechazada'
 export type EstadoOrdenCompra = 'borrador' | 'enviada' | 'recibida' | 'cancelada'
 export type EstadoFacturaRecibida = 'pendiente' | 'pagada' | 'vencida'
 export type Moneda = 'CLP' | 'UF'
@@ -106,7 +106,9 @@ export interface Cotizacion {
   estado: EstadoCotizacion
   descripcion?: string
   notas?: string
+  archivo_url?: string  // URL del PDF en Supabase Storage
   items?: CotizacionItem[]
+  cotizacion_items?: CotizacionItem[]  // Alias para compatibilidad con query de Supabase
   created_at: string
   updated_at: string
 }

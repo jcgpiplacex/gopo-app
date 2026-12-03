@@ -29,7 +29,7 @@ const schema = z.object({
 
 interface CotizacionFormProps {
   cotizacion?: any
-  onSubmit: (data: CotizacionFormData) => Promise<void>
+  onSubmit: (data: CotizacionFormData & { archivo_pdf?: File }) => Promise<void>
   onClose: () => void
   isLoading?: boolean
 }
@@ -44,6 +44,9 @@ export default function CotizacionForm({ cotizacion, onSubmit, onClose, isLoadin
   const [items, setItems] = useState<any[]>([])
   const [productoSeleccionado, setProductoSeleccionado] = useState('')
   const [cantidad, setCantidad] = useState(1)
+  const [archivoPDF, setArchivoPDF] = useState<File | null>(null)
+  const [nombreArchivo, setNombreArchivo] = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [showNuevoProducto, setShowNuevoProducto] = useState(false)
   const [nuevoProductoData, setNuevoProductoData] = useState({
@@ -71,6 +74,12 @@ export default function CotizacionForm({ cotizacion, onSubmit, onClose, isLoadin
     } else {
       console.log('No hay items para cargar')
       setItems([])
+    }
+
+    // Cargar nombre de archivo si existe
+    if (cotizacion?.archivo_url) {
+      const fileName = cotizacion.archivo_url.split('/').pop() || 'cotizacion.pdf'
+      setNombreArchivo(fileName)
     }
   }, [cotizacion?.id])
 
@@ -132,20 +141,32 @@ export default function CotizacionForm({ cotizacion, onSubmit, onClose, isLoadin
 
   const moneda = watch('moneda')
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      if (file.type !== 'application/pdf') {
+        alert('Solo se permiten archivos PDF')
+        return
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        alert('El archivo no debe exceder 10 MB')
+        return
+      }
+      setArchivoPDF(file)
+      setNombreArchivo(file.name)
+    }
+  }
+
   const agregarProducto = () => {
     const producto = productos?.find(p => p.id === productoSeleccionado)
     if (!producto || cantidad <= 0) return
 
-    // Calcular subtotal neto
     const precioNetoUnitario = moneda === 'CLP' ? producto.precio_neto_clp : producto.precio_neto_uf
     const subtotalNeto = precioNetoUnitario * cantidad
-
-    // Calcular IVA y total
     const ivaRate = producto.iva_porcentaje / 100
     const subtotalIVA = subtotalNeto * ivaRate
     const subtotalTotal = subtotalNeto + subtotalIVA
 
-    // Convertir a ambas monedas
     const subtotalNeto_CLP = moneda === 'CLP' ? subtotalNeto : subtotalNeto * ufValue
     const subtotalNeto_UF = moneda === 'CLP' ? subtotalNeto / ufValue : subtotalNeto
     const subtotalIVA_CLP = moneda === 'CLP' ? subtotalIVA : subtotalIVA * ufValue
@@ -173,8 +194,6 @@ export default function CotizacionForm({ cotizacion, onSubmit, onClose, isLoadin
     setItems(nuevosItems)
     setProductoSeleccionado('')
     setCantidad(1)
-
-    // Actualizar montos totales
     actualizarTotales(nuevosItems)
   }
 
@@ -230,7 +249,8 @@ export default function CotizacionForm({ cotizacion, onSubmit, onClose, isLoadin
     try {
       const dataConItems = {
         ...data,
-        items: items.map(({ id, ...rest }) => rest)
+        items: items.map(({ id, ...rest }) => rest),
+        archivo_pdf: archivoPDF
       }
       console.log('Enviando datos:', dataConItems)
       await onSubmit(dataConItems)
@@ -327,7 +347,57 @@ export default function CotizacionForm({ cotizacion, onSubmit, onClose, isLoadin
         </div>
       </div>
 
-      {/* Items */}
+      {/* Carga de PDF */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-900 mb-4">Documento de Cotización</h3>
+        <div className="border-2 border-dashed border-slate-300 rounded-lg p-6 bg-slate-50">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          
+          {nombreArchivo ? (
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <i className="ti ti-file-pdf text-red-600 text-2xl" />
+                <div>
+                  <p className="font-medium text-slate-900 text-sm">{nombreArchivo}</p>
+                  <p className="text-xs text-slate-600">Archivo PDF cargado</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setArchivoPDF(null)
+                  setNombreArchivo('')
+                  if (fileInputRef.current) fileInputRef.current.value = ''
+                }}
+                className="px-3 py-1 bg-red-100 text-red-600 rounded hover:bg-red-200 text-xs font-medium"
+              >
+                Cambiar
+              </button>
+            </div>
+          ) : (
+            <div className="text-center">
+              <i className="ti ti-cloud-upload text-slate-400 text-4xl mb-2 block" />
+              <p className="text-sm font-medium text-slate-700 mb-1">Cargue el PDF de la cotización</p>
+              <p className="text-xs text-slate-600 mb-4">Máximo 10 MB</p>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm font-medium"
+              >
+                <i className="ti ti-upload mr-1" /> Seleccionar archivo
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Items - resto igual al original */}
       <div>
         <h3 className="text-sm font-semibold text-slate-900 mb-4">Items</h3>
 

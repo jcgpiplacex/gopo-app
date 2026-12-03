@@ -36,17 +36,60 @@ export function useCotizacion(id: string) {
   })
 }
 
+// Upload PDF a Supabase Storage
+export function useUploadCotizacionPDF() {
+  return useMutation({
+    mutationFn: async ({ file, cotizacionId }: { file: File; cotizacionId: string }) => {
+      if (!file.type.includes('pdf')) {
+        throw new Error('Solo se permiten archivos PDF')
+      }
+
+      const fileName = `cotizacion-${cotizacionId}-${Date.now()}.pdf`
+      const filePath = `cotizaciones/${fileName}`
+
+      const { error: uploadError } = await supabase.storage
+        .from('compras')
+        .upload(filePath, file, { upsert: false })
+
+      if (uploadError) throw uploadError
+
+      // Obtener URL pública
+      const { data } = supabase.storage
+        .from('compras')
+        .getPublicUrl(filePath)
+
+      return data.publicUrl
+    }
+  })
+}
+
 export function useCrearCotizacion() {
   const queryClient = useQueryClient()
+  const uploadPDF = useUploadCotizacionPDF()
 
   return useMutation({
-    mutationFn: async (data: CotizacionFormData) => {
-      // Separar items del resto de datos
-      const { items, ...cotizacionData } = data as any
+    mutationFn: async (data: CotizacionFormData & { archivo_pdf?: File }) => {
+      // Separar items y archivo PDF del resto de datos
+      const { items, archivo_pdf, ...cotizacionData } = data as any
+
+      // Si hay PDF, subirlo a Storage
+      let archivo_url = null
+      if (archivo_pdf && cotizacionData.id) {
+        try {
+          archivo_url = await uploadPDF.mutateAsync({
+            file: archivo_pdf,
+            cotizacionId: cotizacionData.id
+          })
+        } catch (err) {
+          console.error('Error al subir PDF:', err)
+          // Continuar sin PDF si falla
+        }
+      }
 
       // Limpiar y asegurar tipos correctos
       const datosLimpios = {
         ...cotizacionData,
+        archivo_url,
         monto_neto_clp: Math.round(cotizacionData.monto_neto_clp || 0),
         monto_neto_uf: Math.round((cotizacionData.monto_neto_uf || 0) * 100) / 100,
         iva_clp: Math.round(cotizacionData.iva_clp || 0),
@@ -88,19 +131,35 @@ export function useCrearCotizacion() {
 
 export function useActualizarCotizacion() {
   const queryClient = useQueryClient()
+  const uploadPDF = useUploadCotizacionPDF()
 
   return useMutation({
-    mutationFn: async (params: { id: string; data: CotizacionFormData }) => {
+    mutationFn: async (params: { id: string; data: CotizacionFormData & { archivo_pdf?: File } }) => {
       const { id, data } = params
-      const { items, ...cotizacionData } = data as any
+      const { items, archivo_pdf, ...cotizacionData } = data as any
 
       console.log('Actualizando cotización:', id)
       console.log('Datos:', cotizacionData)
       console.log('Items:', items)
 
+      // Si hay PDF, subirlo a Storage
+      let archivo_url = cotizacionData.archivo_url
+      if (archivo_pdf) {
+        try {
+          archivo_url = await uploadPDF.mutateAsync({
+            file: archivo_pdf,
+            cotizacionId: id
+          })
+        } catch (err) {
+          console.error('Error al subir PDF:', err)
+          // Continuar sin cambiar PDF si falla
+        }
+      }
+
       // Limpiar y asegurar tipos correctos
       const datosLimpios = {
         ...cotizacionData,
+        archivo_url,
         monto_neto_clp: Math.round(cotizacionData.monto_neto_clp || 0),
         monto_neto_uf: Math.round((cotizacionData.monto_neto_uf || 0) * 100) / 100,
         iva_clp: Math.round(cotizacionData.iva_clp || 0),
